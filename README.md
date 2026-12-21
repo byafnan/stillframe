@@ -2,7 +2,7 @@
 
 ![CI](https://github.com/byafnan/stillframe/actions/workflows/ci.yml/badge.svg)
 
-Extract single frames and build contact sheets from local video files in your browser. Nothing uploads to a server.
+Pull single frames and build contact sheets from videos directly in your browser. Files stay on your machine and nothing uploads.
 
 Live demo: https://byafnan.github.io/stillframe/
 
@@ -10,21 +10,31 @@ Live demo: https://byafnan.github.io/stillframe/
 
 ## What it does
 
-- Opens local MP4, WebM, and MOV files supported by your browser.
-- Captures a live browser tab (such as YouTube or any streaming page) to snap a frame or record up to 30 seconds for frame-by-frame scrubbing.
-- Steps forward and back by 1 frame or 10 frames with keyboard or dock buttons.
-- Copies the current frame to the clipboard or saves it as PNG, WebP, or JPEG.
-- Generates 2×2, 3×3, 4×3, and 4×4 contact sheets with optional timestamps, header metadata, and light or dark sheet themes.
-- Lets you set In and Out points in Frame mode to sample only part of a video.
-- Includes a built-in calibration clip so you can try the controls without picking a file.
+stillframe opens local MP4, WebM, and MOV videos using your browser's built-in video decoder. You can step frame by frame, copy or save individual stills, or arrange frames into a grid image. If you want a moment from a streaming site like YouTube, you can capture that browser tab directly and scrub through the recorded clip.
 
 ## How to use it
 
-1. Drop a video onto the page, click **Choose file**, click **Capture tab**, or click **Load sample clip**.
-2. If capturing a tab, click **Snap Frame** for an instant PNG or **Record Clip** (up to 30 seconds) to open the recorded clip in Frame mode.
-3. In **Frame** mode, scrub the timeline or use the arrow keys to land on a frame. Click **Copy** or **Export Frame**.
-4. Use **In** and **Out** (or press `I` and `O`) if you want a contact sheet for a specific section.
-5. Switch to **Contact Sheet** mode, pick a grid size and appearance, then click **Export Sheet**.
+### Save a frame from a local video
+
+1. Drop a video onto the page, pick Choose file, or click Load sample clip to test the controls.
+2. In Frame mode, drag the timeline slider or use the arrow keys to stop on the exact frame.
+3. Choose PNG, WebP, or JPEG.
+4. Click Copy to put the frame on your clipboard, or click Export Frame to download it.
+
+### Capture from YouTube or another browser tab
+
+1. Open the video in another tab on a desktop browser.
+2. In stillframe, click Capture tab (or Capture in the top bar if a video is already open).
+3. Select that video tab in the browser sharing prompt.
+4. Click Snap Frame to download the current frame as PNG, or click Record Clip to capture up to 30 seconds.
+5. Click Stop & Open when you have the moment. The recorded clip opens in Frame mode so you can step back and forth to the exact frame.
+
+### Build a contact sheet
+
+1. Optional: in Frame mode, move to your start and end times and click In and Out (or press `I` and `O`) to limit the range.
+2. Switch to Contact Sheet mode in the top bar.
+3. Pick a grid size (`2×2`, `3×3`, `4×3`, or `4×4`), light or dark appearance, and whether to include timestamps or header metadata.
+4. Click Export Sheet to download the image.
 
 ## Keyboard shortcuts
 
@@ -57,6 +67,6 @@ npm run build
 
 ## Browser support
 
-Decoding relies on your browser's native `<video>` support. Modern Chrome, Edge, Firefox, and Safari handle H.264 MP4 and WebM clips well. Tab capture requires a desktop browser with `getDisplayMedia` support (such as Chrome, Edge, or Firefox).
+Video decoding depends on your browser's native `<video>` support. Recent versions of Chrome, Edge, Firefox, and Safari play H.264 MP4 and WebM files cleanly. Tab capture needs a desktop browser with `getDisplayMedia` support, such as Chrome, Edge, or Firefox. Mobile browsers hide the Capture tab button automatically.
 
 © Afnan Amirruddin. All rights reserved. Shared for viewing and learning.
