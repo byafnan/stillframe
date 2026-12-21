@@ -11,6 +11,7 @@ Live demo: https://byafnan.github.io/stillframe/
 ## What it does
 
 - Opens local MP4, WebM, and MOV files supported by your browser.
+- Captures a live browser tab (such as YouTube or any streaming page) to snap a frame or record up to 30 seconds for frame-by-frame scrubbing.
 - Steps forward and back by 1 frame or 10 frames with keyboard or dock buttons.
 - Copies the current frame to the clipboard or saves it as PNG, WebP, or JPEG.
 - Generates 2×2, 3×3, 4×3, and 4×4 contact sheets with optional timestamps, header metadata, and light or dark sheet themes.
@@ -19,10 +20,11 @@ Live demo: https://byafnan.github.io/stillframe/
 
 ## How to use it
 
-1. Drop a video onto the page, click **Choose file**, or click **Load sample clip**.
-2. In **Frame** mode, scrub the timeline or use the arrow keys to land on a frame. Click **Copy** or **Export Frame**.
-3. Use **In** and **Out** (or press `I` and `O`) if you want a contact sheet for a specific section.
-4. Switch to **Contact Sheet** mode, pick a grid size and appearance, then click **Export Sheet**.
+1. Drop a video onto the page, click **Choose file**, click **Capture tab**, or click **Load sample clip**.
+2. If capturing a tab, click **Snap Frame** for an instant PNG or **Record Clip** (up to 30 seconds) to open the recorded clip in Frame mode.
+3. In **Frame** mode, scrub the timeline or use the arrow keys to land on a frame. Click **Copy** or **Export Frame**.
+4. Use **In** and **Out** (or press `I` and `O`) if you want a contact sheet for a specific section.
+5. Switch to **Contact Sheet** mode, pick a grid size and appearance, then click **Export Sheet**.
 
 ## Keyboard shortcuts
 
@@ -55,6 +57,6 @@ npm run build
 
 ## Browser support
 
-Decoding relies on your browser's native `<video>` support. Modern Chrome, Edge, Firefox, and Safari handle H.264 MP4 and WebM clips well.
+Decoding relies on your browser's native `<video>` support. Modern Chrome, Edge, Firefox, and Safari handle H.264 MP4 and WebM clips well. Tab capture requires a desktop browser with `getDisplayMedia` support (such as Chrome, Edge, or Firefox).
 
 © Afnan Amirruddin. All rights reserved. Shared for viewing and learning.

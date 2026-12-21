@@ -16,6 +16,14 @@ import {
 } from './core/exporter';
 import { generateSampleVideoBlob } from './core/sampleClip';
 import {
+  buildCaptureFilename,
+  createTabRecorder,
+  isTabCaptureSupported,
+  MAX_CAPTURE_SECONDS,
+  requestTabStream,
+  type TabRecorderHandle,
+} from './core/tabCapture';
+import {
   DEFAULT_FPS,
   formatCompactTime,
   formatTimecode,
@@ -68,6 +76,8 @@ const state = {
   cachedFramesKey: '',
   cachedFrames: [] as SheetFrame[],
   cleanupDurationFix: null as (() => void) | null,
+  captureStream: null as MediaStream | null,
+  captureRecorder: null as TabRecorderHandle | null,
   isGeneratingSample: false,
   toastTimer: 0,
   rvfcHandle: 0,
@@ -100,6 +110,10 @@ appRoot.innerHTML = `
       </div>
 
       <div class="topbar-right">
+        <button id="captureTopBtn" class="btn is-hidden" type="button" title="Capture a browser tab">
+          ${icons.monitor(15)}
+          <span class="btn-label-desktop">Capture</span>
+        </button>
         <button id="openBtn" class="btn is-hidden" type="button" title="Open video file">
           ${icons.folder(15)}
           <span class="btn-label-desktop">Open</span>
@@ -129,11 +143,42 @@ appRoot.innerHTML = `
               ${icons.folder(15)}
               <span>Choose file</span>
             </button>
+            <button id="captureEmptyBtn" class="btn btn-lg" type="button">
+              ${icons.monitor(15)}
+              <span>Capture tab</span>
+            </button>
             <button id="sampleBtn" class="btn btn-lg" type="button">
               <span>Load sample clip</span>
             </button>
           </div>
           <p class="dropzone-note">Everything stays in your browser. Nothing uploads.</p>
+        </div>
+      </section>
+
+      <section id="captureView" class="studio is-hidden" aria-label="Browser tab capture">
+        <div class="stage-well">
+          <video id="captureVideo" class="video-frame" aria-label="Live tab preview" autoplay playsinline muted></video>
+        </div>
+
+        <div class="dock">
+          <div class="dock-controls">
+            <div class="capture-status" role="status" aria-live="polite">
+              <span id="captureDot" class="capture-dot" aria-hidden="true"></span>
+              <span id="captureStatusText">Tab ready. Snap a frame or record up to 30s.</span>
+            </div>
+
+            <div class="export-group">
+              <button id="captureCancelBtn" class="btn" type="button">Cancel</button>
+              <button id="captureSnapBtn" class="btn" type="button">
+                ${icons.download(14)}
+                <span>Snap Frame</span>
+              </button>
+              <button id="captureRecordBtn" class="btn btn-primary" type="button">
+                ${icons.record(13)}
+                <span>Record Clip</span>
+              </button>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -305,6 +350,7 @@ const metaTitle = el<HTMLSpanElement>('metaTitle');
 const metaSpecs = el<HTMLSpanElement>('metaSpecs');
 const modeFrameBtn = el<HTMLButtonElement>('modeFrameBtn');
 const modeSheetBtn = el<HTMLButtonElement>('modeSheetBtn');
+const captureTopBtn = el<HTMLButtonElement>('captureTopBtn');
 const openBtn = el<HTMLButtonElement>('openBtn');
 const themeBtn = el<HTMLButtonElement>('themeBtn');
 const helpBtn = el<HTMLButtonElement>('helpBtn');
@@ -314,7 +360,15 @@ const errorClose = el<HTMLButtonElement>('errorClose');
 const emptyView = el<HTMLElement>('emptyView');
 const dropzone = el<HTMLDivElement>('dropzone');
 const browseBtn = el<HTMLButtonElement>('browseBtn');
+const captureEmptyBtn = el<HTMLButtonElement>('captureEmptyBtn');
 const sampleBtn = el<HTMLButtonElement>('sampleBtn');
+const captureView = el<HTMLElement>('captureView');
+const captureVideo = el<HTMLVideoElement>('captureVideo');
+const captureDot = el<HTMLSpanElement>('captureDot');
+const captureStatusText = el<HTMLSpanElement>('captureStatusText');
+const captureCancelBtn = el<HTMLButtonElement>('captureCancelBtn');
+const captureSnapBtn = el<HTMLButtonElement>('captureSnapBtn');
+const captureRecordBtn = el<HTMLButtonElement>('captureRecordBtn');
 const frameView = el<HTMLElement>('frameView');
 const frameStage = el<HTMLDivElement>('frameStage');
 const videoEl = el<HTMLVideoElement>('videoEl');
@@ -512,6 +566,7 @@ function seekTo(timeSec: number): void {
 
 function loadVideoBlob(blob: Blob, displayName: string): void {
   clearError();
+  closeCaptureSession(true);
   cancelActiveSheetRun();
   stopFrameLoop();
 
@@ -854,9 +909,154 @@ wireDropTarget(dropzone);
 wireDropTarget(frameStage);
 wireDropTarget(sheetStage);
 
+function restoreWorkspaceView(): void {
+  captureView.classList.add('is-hidden');
+  if (state.objectUrl && state.videoWidth) {
+    setMode(state.mode);
+  } else {
+    emptyView.classList.remove('is-hidden');
+    frameView.classList.add('is-hidden');
+    sheetView.classList.add('is-hidden');
+  }
+}
+
+function resetCaptureControls(): void {
+  captureDot.classList.remove('is-recording');
+  captureStatusText.textContent = `Tab ready. Snap a frame or record up to ${MAX_CAPTURE_SECONDS}s.`;
+  captureRecordBtn.innerHTML = `${icons.record(13)}<span>Record Clip</span>`;
+  captureCancelBtn.textContent = 'Cancel';
+}
+
+function closeCaptureSession(cancelRecording: boolean): void {
+  if (state.captureRecorder) {
+    const rec = state.captureRecorder;
+    state.captureRecorder = null;
+    if (cancelRecording) {
+      rec.cancel();
+    } else {
+      rec.stop();
+    }
+  }
+  if (state.captureStream) {
+    if (cancelRecording) {
+      state.captureStream.getTracks().forEach((t) => t.stop());
+    }
+    state.captureStream = null;
+  }
+  captureVideo.srcObject = null;
+  resetCaptureControls();
+}
+
+async function startTabCapture(): Promise<void> {
+  if (!isTabCaptureSupported()) {
+    showError('Tab capture is unavailable in this browser. Try desktop Chrome or Edge.');
+    return;
+  }
+  clearError();
+  closeCaptureSession(true);
+
+  let stream: MediaStream;
+  try {
+    stream = await requestTabStream();
+  } catch (err) {
+    if (err instanceof DOMException && (err.name === 'NotAllowedError' || err.name === 'AbortError')) {
+      return;
+    }
+    showError('Could not start tab capture.');
+    return;
+  }
+
+  const videoTrack = stream.getVideoTracks()[0];
+  if (!videoTrack) {
+    stream.getTracks().forEach((t) => t.stop());
+    showError('Selected share has no video track.');
+    return;
+  }
+
+  videoEl.pause();
+  cancelActiveSheetRun();
+  state.captureStream = stream;
+  captureVideo.srcObject = stream;
+  resetCaptureControls();
+
+  emptyView.classList.add('is-hidden');
+  frameView.classList.add('is-hidden');
+  sheetView.classList.add('is-hidden');
+  captureView.classList.remove('is-hidden');
+
+  videoTrack.addEventListener('ended', () => {
+    if (state.captureRecorder) {
+      state.captureRecorder.stop();
+      return;
+    }
+    if (state.captureStream === stream) {
+      closeCaptureSession(true);
+      restoreWorkspaceView();
+    }
+  }, { once: true });
+}
+
+function handleToggleCaptureRecording(): void {
+  if (state.captureRecorder) {
+    state.captureRecorder.stop();
+    return;
+  }
+  if (!state.captureStream) return;
+  clearError();
+
+  try {
+    state.captureRecorder = createTabRecorder(
+      state.captureStream,
+      (elapsed) => {
+        captureStatusText.textContent = `Recording ${formatCompactTime(elapsed)} / ${formatCompactTime(MAX_CAPTURE_SECONDS)}`;
+      },
+      (blob) => {
+        state.captureRecorder = null;
+        state.captureStream = null;
+        captureVideo.srcObject = null;
+        captureView.classList.add('is-hidden');
+        resetCaptureControls();
+        loadVideoBlob(blob, buildCaptureFilename());
+      },
+      (msg) => {
+        closeCaptureSession(true);
+        restoreWorkspaceView();
+        showError(msg);
+      },
+    );
+    captureDot.classList.add('is-recording');
+    captureRecordBtn.innerHTML = `${icons.stop(13)}<span>Stop & Open</span>`;
+    captureCancelBtn.textContent = 'Discard';
+  } catch (err) {
+    showError(err instanceof Error ? err.message : 'Could not start tab recording.');
+  }
+}
+
+async function handleSnapCaptureFrame(): Promise<void> {
+  if (!state.captureStream || !captureVideo.videoWidth) return;
+  try {
+    const canvas = captureFrameCanvas(captureVideo);
+    const blob = await canvasToBlob(canvas, 'image/png');
+    const stamp = formatTimecode(Date.now() / 1000 % 3600, DEFAULT_FPS).replace(/[:.]/g, '-');
+    const filename = buildExportFilename('tab-capture', 'frame', stamp, 'png');
+    downloadBlob(blob, filename);
+    showToast(`Saved ${filename}`);
+  } catch (err) {
+    showError(err instanceof Error ? err.message : 'Could not snap frame.');
+  }
+}
+
 // Events
 openBtn.addEventListener('click', () => fileInput.click());
 browseBtn.addEventListener('click', () => fileInput.click());
+captureTopBtn.addEventListener('click', () => void startTabCapture());
+captureEmptyBtn.addEventListener('click', () => void startTabCapture());
+captureCancelBtn.addEventListener('click', () => {
+  closeCaptureSession(true);
+  restoreWorkspaceView();
+});
+captureSnapBtn.addEventListener('click', () => void handleSnapCaptureFrame());
+captureRecordBtn.addEventListener('click', handleToggleCaptureRecording);
 fileInput.addEventListener('change', () => {
   handleSelectedFile(fileInput.files?.[0]);
   fileInput.value = '';
@@ -939,6 +1139,9 @@ videoEl.addEventListener('loadedmetadata', () => {
   const wasEmpty = !emptyView.classList.contains('is-hidden');
   emptyView.classList.add('is-hidden');
   openBtn.classList.remove('is-hidden');
+  if (isTabCaptureSupported()) {
+    captureTopBtn.classList.remove('is-hidden');
+  }
   updateTimeUI(0);
   updateTrimUI();
   setMode('frame');
@@ -1155,6 +1358,7 @@ window.addEventListener('keydown', (ev) => {
 });
 
 window.addEventListener('beforeunload', () => {
+  closeCaptureSession(true);
   cancelActiveSheetRun();
   stopFrameLoop();
   if (state.cleanupDurationFix) {
@@ -1164,6 +1368,11 @@ window.addEventListener('beforeunload', () => {
     URL.revokeObjectURL(state.objectUrl);
   }
 });
+
+if (!isTabCaptureSupported()) {
+  captureEmptyBtn.classList.add('is-hidden');
+  captureTopBtn.classList.add('is-hidden');
+}
 
 applyTheme(state.theme);
 initGridPresetButtons();

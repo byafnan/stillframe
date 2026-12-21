@@ -545,6 +545,39 @@ input {
   font-size: 12px;
 }
 
+.capture-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.capture-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink-tertiary);
+  flex-shrink: 0;
+}
+
+.capture-dot.is-recording {
+  background: #ff3b30;
+  animation: capturePulse 1.2s ease-in-out infinite;
+}
+
+@keyframes capturePulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .capture-dot.is-recording {
+    animation: none;
+  }
+}
+
 /* Contact sheet layout */
 .sheet-layout {
   flex: 1;
